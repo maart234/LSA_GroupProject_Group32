@@ -1,0 +1,266 @@
+---
+title: "R Notebook"
+output: html_notebook
+---
+
+---
+title: "Part 3 - DEA schizophrenia vs control (AnCg), limma-voom on raw counts"
+output: html_notebook
+---
+
+Sensitivity analysis: same samples, same model, same contrast as the limma-trend
+analysis, but starting from the RAW counts and using voom (precision weights).
+Filtering (CPM >= 1 in >= 10% of samples) and TMM follow the Part 1 code.
+
+```{r}
+if (!requireNamespace("BiocManager", quietly = TRUE))
+  install.packages("BiocManager")
+BiocManager::install("org.Hs.eg.db")
+```
+
+
+```{r}
+# Loading necessary packages.
+library(edgeR)          # also loads limma
+library(org.Hs.eg.db)
+library(tidyverse)
+```
+
+## 1. Data import
+
+```{r}
+# Raw counts (genes x samples) and metadata.
+raw_counts <- read_csv("GSE80655_counts.csv") %>%
+  column_to_rownames("gene_id") %>%
+  as.matrix()
+
+meta <- read_csv("GSE80655_metadata.csv")
+
+# Same sample order in counts and metadata (as in Part 1)
+raw_counts <- raw_counts[, meta$description]
+stopifnot(all(colnames(raw_counts) == meta$description))
+
+# Integrity of the raw counts
+stopifnot(is.numeric(raw_counts), all(is.finite(raw_counts)),
+          all(raw_counts >= 0), all(raw_counts %% 1 == 0))
+dim(raw_counts)
+```
+
+## 2. Filtering and TMM normalisation (Part 1 code)
+
+```{r}
+# DGEList on all samples, exactly as in Part 1
+dge <- DGEList(counts = raw_counts)
+cpm_values <- cpm(dge)
+
+# Retain genes with CPM >= 1 in at least 10% of samples (does not use diagnosis)
+min_samples <- ceiling(0.10 * ncol(dge))
+keep <- rowSums(cpm_values >= 1) >= min_samples
+table(keep)
+
+dge <- dge[keep, , keep.lib.sizes = FALSE]
+n_genes_total <- nrow(raw_counts)
+n_tested      <- nrow(dge)          # number of features tested: REPORT
+c(total = n_genes_total, tested = n_tested)
+
+# TMM normalisation
+dge <- calcNormFactors(dge, method = "TMM")
+summary(dge$samples$norm.factors)
+```
+
+```{r}
+# Optional sanity check: same genes as the preprocessed matrix from Part 1?
+if (file.exists("Preprocessed_Countdata.csv")) {
+  prep_genes <- read_csv("Preprocessed_Countdata.csv", show_col_types = FALSE)[[1]]
+  setequal(rownames(dge), prep_genes)       # TRUE = identical gene set
+}
+```
+
+## 3. Select the analysis samples (one region, two groups, complete pH)
+
+```{r}
+# Filtering the correct samples from the metadata and the DGEList.
+meta_s <- meta %>%
+  filter(brain_region == "AnCg",
+         diagnosis %in% c("Control", "Schizophrenia"),
+         !is.na(brain_pH))
+
+dge_s <- dge[, meta_s$description]
+stopifnot(all(colnames(dge_s) == meta_s$description))
+
+# Option: re-estimate the TMM factors within this subset instead of using the
+# factors from all 281 samples (leave FALSE to follow Part 1 exactly)
+recompute_tmm <- FALSE
+if (recompute_tmm) dge_s <- calcNormFactors(dge_s, method = "TMM")
+
+# Checking if the subsetting worked.
+dim(meta_s)
+dim(dge_s)
+
+meta_s %>%
+  group_by(diagnosis) %>%
+  summarise(n())
+
+setequal(meta_s$description, colnames(dge_s))
+stopifnot(!anyDuplicated(meta_s$donor_id))   # one sample per donor
+```
+
+## 4. Design and contrast
+
+```{r}
+# Making design
+design.matrix <- model.matrix(~0 + diagnosis + PMI + sex + brain_pH + age, data = meta_s)
+
+# formatting column names of the design matrix
+colnames(design.matrix) <- make.names(colnames(design.matrix))
+
+# model.matrix on a tibble gives rows named 1, 2, 3...: use the sample IDs instead
+rownames(design.matrix) <- meta_s$description
+stopifnot(identical(rownames(design.matrix), colnames(dge_s)))   # design rows = DGEList columns
+print(design.matrix[1:5, ])
+
+# defining the contrast
+contrast.matrix_SchizoControl <- makeContrasts(
+  Schizo_control = diagnosisSchizophrenia - diagnosisControl,
+  levels = design.matrix)
+print(contrast.matrix_SchizoControl)
+```
+
+## 5. voom, model fitting and moderated statistics
+
+```{r}
+# voom: counts -> log2-CPM + precision weights (mean-variance trend)
+v <- voom(dge_s, design.matrix, plot = TRUE)
+
+dim(v)
+dim(design.matrix)
+```
+
+```{r}
+# fitting the linear model (weights from voom are used automatically)
+fit1 <- lmFit(v, design.matrix)
+
+# Applying the contrast
+Fit_SchizoControl <- contrasts.fit(fit1, contrast.matrix_SchizoControl)
+
+# Bayes statistic (no trend = TRUE needed: voom already models the variance trend)
+Fit_SchizoControl <- eBayes(Fit_SchizoControl)
+```
+
+## 6. Results table
+
+```{r}
+# Gene symbols aligned with the rows of the fit
+symbols <- mapIds(org.Hs.eg.db, keys = rownames(Fit_SchizoControl),
+                  keytype = "ENSEMBL", column = "SYMBOL", multiVals = "first")
+gene_label <- ifelse(is.na(symbols), rownames(Fit_SchizoControl), symbols)
+
+# ALL genes tested, with BH-adjusted p-values
+all_res <- topTable(Fit_SchizoControl, coef = 1, number = Inf,
+                    adjust.method = "BH", sort.by = "P") %>%
+  rownames_to_column("ensembl_id") %>%
+  mutate(label    = gene_label[match(ensembl_id, rownames(Fit_SchizoControl))],
+         sig      = adj.P.Val < 0.05,
+         df_total = Fit_SchizoControl$df.total[match(ensembl_id, rownames(Fit_SchizoControl))])
+
+stopifnot(nrow(all_res) == n_tested)
+
+# Numbers for the Results section
+n_sig  <- sum(all_res$sig)
+n_up   <- sum(all_res$sig & all_res$logFC > 0)      # higher in SZ
+n_down <- sum(all_res$sig & all_res$logFC < 0)      # lower in SZ
+n_raw  <- sum(all_res$P.Value < 0.05)               # raw p < 0.05
+tibble(n_CTL = sum(meta_s$diagnosis == "Control"),
+       n_SZ  = sum(meta_s$diagnosis == "Schizophrenia"),
+       n_tested, n_sig, n_up, n_down, n_raw,
+       expected_by_chance = round(0.05 * n_tested))
+
+head(all_res %>% dplyr::select(label, ensembl_id, logFC, AveExpr, P.Value, adj.P.Val), 15)
+sig_ids <- all_res$ensembl_id[all_res$sig]
+
+write_csv(all_res, "DEA_voom_SZ_vs_CTL_AnCg.csv")
+```
+
+## Visualisations and tables
+
+### Volcano plot
+
+```{r}
+# limma volcano plot with gene symbols
+volcanoplot(Fit_SchizoControl, coef = 1, highlight = 30, names = gene_label)
+```
+
+```{r}
+# ggplot version: significant genes (FDR < 0.05) in red, top genes labelled
+p_volcano <- ggplot(all_res, aes(logFC, -log10(P.Value), colour = sig)) +
+  geom_point(size = 1.8, alpha = 0.7) +
+  scale_colour_manual(values = c("FALSE" = "grey60", "TRUE" = "firebrick"),
+                      labels = c("FDR >= 0.05", "FDR < 0.05"), name = NULL) +
+  labs(title = paste0("Schizophrenia vs control, AnCg, limma-voom (", n_tested, " genes tested)"),
+       x = "log2 fold change (SZ - control)", y = "-log10(raw p-value)") +
+  theme_minimal()
+
+p_volcano <- p_volcano +
+  ggrepel::geom_text_repel(data = all_res %>% filter(sig),
+                           aes(label = label),
+                           colour = "black", size = 3.5,
+                           box.padding = 0.5, max.overlaps = Inf)
+p_volcano
+```
+
+### P-value histogram
+
+```{r}
+p_hist <- ggplot(all_res, aes(P.Value)) +
+  geom_histogram(bins = 40, fill = "steelblue", colour = "white") +
+  labs(title = "Distribution of raw p-values (limma-voom)",
+       subtitle = paste0(n_raw, " genes with p < 0.05; about ",
+                         round(0.05 * n_tested), " expected if there were no signal"),
+       x = "Raw p-value", y = "Number of genes") +
+  theme_minimal()
+```
+
+### Effect sizes with 95% CI
+
+```{r}
+### Effect sizes with 95% CI (genes significant at FDR < 0.05)
+ci_df <- all_res %>%
+  filter(sig) %>%
+  mutate(se = abs(logFC / t),
+         lo = logFC - qt(0.975, df_total) * se,
+         hi = logFC + qt(0.975, df_total) * se)
+
+sig_table <- ci_df %>% dplyr::select(label, ensembl_id, logFC, lo, hi, P.Value, adj.P.Val)
+sig_table
+
+p_ci <- ggplot(ci_df, aes(logFC, reorder(label, logFC))) +
+  geom_vline(xintercept = 0, linetype = "dashed") +
+  geom_linerange(aes(xmin = lo, xmax = hi), colour = "firebrick") +
+  geom_point(size = 2.5, colour = "firebrick") +
+  labs(title = "log2 fold change (SZ - control) with 95% CI",
+       subtitle = "Genes with FDR < 0.05; nominal intervals, not corrected for multiple testing",
+       x = "log2 fold change", y = NULL) +
+  theme_minimal()
+```
+```{r}
+# Saving the plots
+ggsave("volcano_SZ_vs_CTL_AnCg.png", plot = p_volcano,
+       width = 8, height = 6, dpi = 300, bg = "white")
+
+ggsave("pvalue_histogram_SZ_vs_CTL_AnCg.png", plot = p_hist,
+       width = 7, height = 5, dpi = 300, bg = "white")
+
+ggsave("effect_sizes_significant_genes.png", plot = p_ci,
+       width = 7, height = 4, dpi = 300, bg = "white")
+
+# Saving the table
+write_csv(sig_table, "significant_genes_SZ_vs_CTL_AnCg.csv")
+```
+
+
+
+```{r}
+# Versions for the Methods section
+R.version.string
+packageVersion("limma")
+```
