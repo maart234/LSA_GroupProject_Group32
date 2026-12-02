@@ -68,14 +68,6 @@ dge <- calcNormFactors(dge, method = "TMM")
 summary(dge$samples$norm.factors)
 ```
 
-```{r}
-# Optional sanity check: same genes as the preprocessed matrix from Part 1?
-if (file.exists("Preprocessed_Countdata.csv")) {
-  prep_genes <- read_csv("Preprocessed_Countdata.csv", show_col_types = FALSE)[[1]]
-  setequal(rownames(dge), prep_genes)       # TRUE = identical gene set
-}
-```
-
 ## 3. Select the analysis samples (one region, two groups, complete pH)
 
 ```{r}
