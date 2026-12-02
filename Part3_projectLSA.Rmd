@@ -30,11 +30,11 @@ library(tidyverse)
 
 ```{r}
 # Raw counts (genes x samples) and metadata.
-raw_counts <- read_csv("GSE80655_counts.csv") %>%
+raw_counts <- read_csv("data/GSE80655_counts.csv") %>%
   column_to_rownames("gene_id") %>%
   as.matrix()
 
-meta <- read_csv("GSE80655_metadata.csv")
+meta <- read_csv("data/GSE80655_metadata.csv")
 
 # Same sample order in counts and metadata (as in Part 1)
 raw_counts <- raw_counts[, meta$description]
@@ -194,11 +194,10 @@ volcanoplot(Fit_SchizoControl, coef = 1, highlight = 30, names = gene_label)
 # ggplot version: significant genes (FDR < 0.05) in red, top genes labelled
 p_volcano <- ggplot(all_res, aes(logFC, -log10(P.Value), colour = sig)) +
   geom_point(size = 1.8, alpha = 0.7) +
-  scale_colour_manual(values = c("FALSE" = "grey60", "TRUE" = "firebrick"),
+  scale_colour_manual(values = c("FALSE" = "grey60", "TRUE" = "red"),
                       labels = c("FDR >= 0.05", "FDR < 0.05"), name = NULL) +
-  labs(title = paste0("Schizophrenia vs control, AnCg, limma-voom (", n_tested, " genes tested)"),
-       x = "log2 fold change (SZ - control)", y = "-log10(raw p-value)") +
-  theme_minimal()
+  labs(x = "log2 fold change (SZ - control)", y = "-log10(raw p-value)") +
+  theme_classic()
 
 p_volcano <- p_volcano +
   ggrepel::geom_text_repel(data = all_res %>% filter(sig),
@@ -213,11 +212,9 @@ p_volcano
 ```{r}
 p_hist <- ggplot(all_res, aes(P.Value)) +
   geom_histogram(bins = 40, fill = "steelblue", colour = "white") +
-  labs(title = "Distribution of raw p-values (limma-voom)",
-       subtitle = paste0(n_raw, " genes with p < 0.05; about ",
-                         round(0.05 * n_tested), " expected if there were no signal"),
-       x = "Raw p-value", y = "Number of genes") +
-  theme_minimal()
+  labs(x = "Raw p-value", y = "Number of genes") +
+  theme_classic()
+p_hist
 ```
 
 ### Effect sizes with 95% CI
@@ -233,15 +230,15 @@ ci_df <- all_res %>%
 sig_table <- ci_df %>% dplyr::select(label, ensembl_id, logFC, lo, hi, P.Value, adj.P.Val)
 sig_table
 
-p_ci <- ggplot(ci_df, aes(logFC, reorder(label, logFC))) +
+p_ci <- ggplot(ci_df, aes(logFC, reorder(label, logFC))) +      #Genes with FDR < 0.05; nominal intervals, not corrected for multiple testing
   geom_vline(xintercept = 0, linetype = "dashed") +
-  geom_linerange(aes(xmin = lo, xmax = hi), colour = "firebrick") +
-  geom_point(size = 2.5, colour = "firebrick") +
-  labs(title = "log2 fold change (SZ - control) with 95% CI",
-       subtitle = "Genes with FDR < 0.05; nominal intervals, not corrected for multiple testing",
-       x = "log2 fold change", y = NULL) +
-  theme_minimal()
+  geom_linerange(aes(xmin = lo, xmax = hi), colour = "black") +
+  geom_point(size = 2.5, colour = "black") +
+  labs(x = "log2 fold change", y = NULL) +
+  theme_classic()
+p_ci
 ```
+
 ```{r}
 # Saving the plots
 ggsave("volcano_SZ_vs_CTL_AnCg.png", plot = p_volcano,
