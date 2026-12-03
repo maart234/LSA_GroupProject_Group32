@@ -1,0 +1,337 @@
+---
+title: "2. Testing Research question"
+output: html_document
+date: "2026-11-27"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+Research question = Does the association between brain pH and gene expression differ across brain regions?
+
+null hypothesis = The association between brain pH and gene expression does not differ across brain regions
+
+alternative hypothesis = The association between brain pH and gene expression differs across brain regions
+
+dependant variable = gene expression 
+-> we selected 3 genes: 1 for each disease 
+- GRIN2A for Schizophrenia
+- ANK3 for Bipolar Disorder
+- NEGR1 for Major Depressive Disorder
+
+independant variable 1 = brain_pH
+- continuous variable
+- pH measured in post-morten brain tissue
+
+independant variable 2 = brain_region 
+- catagorical value: AngCg, DLPFC, nAcc
+
+potential confounding variables:
+- age: kan samenhangen met veranderingen in genexpressie en mogelijk ook met brain pH
+- sex: genexpressie en biologische processen kunnen verschillen tussen mannen en vrouwen
+- PMI: beinvloed RNA kwaliteit en dus de genexpressiemetingen en potentieel de pH
+- ethnicity: verschillende genetische achtergrond kan aanleiding geven tot verschillen in genexpressie 
+
+potential interaction effects? 
+
+loading normalized dataset 
+```{r}
+# 1.1.1. Load required packages
+library(tidyverse)
+install.packages("BiocManager")
+BiocManager::install("edgeRa")
+install.packages("edgeR")
+library(edgeR)
+
+```
+```{r}
+setwd(choose.dir())
+meta <- read_csv("GSE80655_metadata.csv")
+normalized_counts <- read_csv("GSE80655_normalized_expression.csv")
+
+```
+Genen zoeken
+```{r}
+selected_genes <- c(
+  GRIN2A = "ENSG00000183454",
+  ANK3   = "ENSG00000151150",
+  NEGR1  = "ENSG00000172260"
+)
+
+selected_genes
+```
+Verify presence in normalized dataset
+```{r}
+selected_genes %in% rownames(logcpm)
+
+selected_expression <- logcpm[
+  selected_genes, , drop = FALSE
+]
+
+rownames(selected_expression) <- names(selected_genes)
+
+View(selected_expression)
+
+dim(selected_expression)
+```
+Combine gene expression with metadata 
+Genexpressie waarden worden gekoppeld aan brain pH, brain regio, diagnosis, sex, PMI en donor ID 
+```{r}
+library(tidyverse)
+
+# Transpose expression matrix
+selected_expression_df <- as.data.frame(
+  t(selected_expression)
+)
+
+# Check sample alignment
+stopifnot(
+  all(rownames(selected_expression_df) == meta$description)
+)
+
+# Combine metadata and gene expression
+analysis_data <- cbind(meta, selected_expression_df)
+
+
+# controleer missing values
+colSums(is.na(analysis_data[, c(
+  "brain_pH", "brain_region", "diagnosis",
+  "age", "sex", "PMI", "donor_id",
+  "GRIN2A", "ANK3", "NEGR1"
+)]))
+```
+HYPOTHESE TESTEN
+Does the association between brain pH and gene expression differ across brain regions?
+-> We weten dat de hersenregio's verschillen in genexpressie. Maar we willen weten of de relatie tussen brain pH en GRIN2A/NEGR1/ANK3-expressie ook verschilt tussen die hersenregio's
+Bijvoorbeeld, stel dat:
+- Bij een hogere brain pH de GRIN2A-expressie stijgt in AnCg.
+- Bij een hogere brain pH de GRIN2A-expressie nauwelijks verandert in DLPFC.
+- Bij een hogere brain pH de GRIN2A-expressie daalt in nAcc.
+Dan is er een interactie-effect
+
+Missing values uit brain_pH verwijderen
+```{r}
+sum(is.na(analysis_data$brain_pH))
+combined_data_complete <- analysis_data[
+  !is.na(analysis_data$brain_pH), 
+]
+sum(is.na(combined_data_complete$brain_pH))
+
+dim(combined_data_complete)
+```
+
+
+Data visualization
+```{r}
+library(ggplot2)
+
+ggplot(combined_data_complete, aes(x = brain_pH,
+                          y = GRIN2A,
+                          color = brain_region)) +
+  geom_point() +
+  geom_smooth(method = "lm", se = TRUE) +
+  labs(title = "Association between brain pH and GRIN2A expression",
+       x = "Brain pH",
+       y = "GRIN2A expression")
+```
+interpretation: 
+AnCg (rood)
+- Er is een licht positief verband tussen brain pH en GRIN2A-expressie.
+- Bij een hogere pH lijkt de genexpressie licht toe te nemen.
+DLPFC (groen)
+- Er is eveneens een positief verband.
+- De expressie van GRIN2A ligt visueel hoger dan in AnCg en nAcc.
+nAcc (blauw)
+- Er is een duidelijker positief verband.
+- De GRIN2A-expressie ligt visueel lager dan in de andere twee hersenregio's.
+
+hetzelfde voor de andere 2 genen:
+```{r}
+library(ggplot2)
+
+ggplot(combined_data_complete, aes(x = brain_pH,
+                          y = ANK3,
+                          color = brain_region)) +
+  geom_point() +
+  geom_smooth(method = "lm", se = TRUE) +
+  labs(title = "Association between brain pH and ANK3 expression",
+       x = "Brain pH",
+       y = "ANK3 expression")
+
+
+
+ggplot(combined_data_complete, aes(x = brain_pH,
+                          y = NEGR1,
+                          color = brain_region)) +
+  geom_point() +
+  geom_smooth(method = "lm", se = TRUE) +
+  labs(title = "Association between brain pH and NEGR1 expression",
+       x = "Brain pH",
+       y = "NEGR1 expression")
+```
+Jullie scatterplots suggereren dat:
+- Brain pH positief geassocieerd is met de expressie van alle drie de genen.
+- De gemiddelde expressie verschilt tussen de hersenregio's.
+- De sterkte van de associatie mogelijk verschilt tussen hersenregio's.
+Dit zijn voorlopige observaties. We moeten de interactieterm statistisch testen om te bepalen of de verschillen in helling significant zijn.
+
+LINEAR MODELS 
+1) linear model without interaction
+Dit model veronderstelt dat het verband tussen brain pH en GRIN2A-expressie hetzelfde is in de drie hersenregio's.
+
+```{r}
+fit1 <- lm(GRIN2A ~ brain_pH + brain_region,
+           data = combined_data_complete)
+
+# lm() staat voor linear model
+# GRIN2A is de dependent variable 
+# brain_pH is de eerste explanatory variable
+# brain_region is de tweede explanatory variable.
+```
+
+2) linear model with interaction
+Die onderzoekt of het effect van brain pH op GRIN2A-expressie afhankelijk is van de hersenregio.
+```{r}
+fit2 <- lm(GRIN2A ~ brain_pH * brain_region,
+           data = combined_data_complete)
+```
+
+beide linear models vergelijken:
+met ANOVA
+```{r}
+anova(fit1, fit2)
+
+# The interaction between brain pH and brain region was not statistically significant for GRIN2A expression (F(2, 272) = 2.69, p = 0.069). Therefore, we failed to reject the null hypothesis. There was insufficient evidence that the association between brain pH and GRIN2A expression differed across brain regions.
+```
+Results: 
+p-value = 0,06946 so the result is not statistically significant
+
+voor ANK3
+```{r}
+fit3 <- lm(ANK3 ~ brain_pH + brain_region,
+           data = combined_data_complete)
+
+fit4 <- lm(ANK3 ~ brain_pH * brain_region,
+           data = combined_data_complete)
+
+anova(fit3, fit4)
+
+# The interaction between brain pH and brain region was not statistically significant for ANK3 expression (F(2, 272) = 0.0933, p = 0.911). Therefore, we failed to reject the null hypothesis. There was insufficient evidence that the association between brain pH and ANK3 expression differed across brain regions
+```
+voor NEGR1
+```{r}
+fit5 <- lm(NEGR1 ~ brain_pH + brain_region,
+           data = combined_data_complete)
+
+fit6 <- lm(NEGR1 ~ brain_pH * brain_region,
+           data = combined_data_complete)
+
+anova(fit5, fit6)
+
+# The interaction between brain pH and brain region was not statistically significant for NEGR1 expression (F(2, 272) = 0.0346, p = 0.966). Therefore, we failed to reject the null hypothesis. There was insufficient evidence that the association between brain pH and NEGR1 expression differed across brain regions.
+```
+ADDING CONFOUNDERS TO LINEAR MODELS 
+-> We voegen vier extra explanatory variables toe:
+- age
+- sex
+- PMI
+- diagnosis
+Daardoor testen we of de interactie tussen brain pH en brain region nog aanwezig is nadat we rekening houden met deze variabelen.
+
+for GRIN2A
+```{r}
+# Model without interaction, adjusted for confounders
+fit1_adjusted <- lm(
+  GRIN2A ~ brain_pH + brain_region +
+    age + sex + PMI + diagnosis,
+  data = combined_data_complete
+)
+
+# Model with interaction, adjusted for confounders
+fit2_adjusted <- lm(
+  GRIN2A ~ brain_pH * brain_region +
+    age + sex + PMI + diagnosis,
+  data = combined_data_complete
+)
+
+# Compare both models
+anova(fit1_adjusted, fit2_adjusted)
+
+# The comparison between the two models showed that adding the interaction term did not significantly improve the model fit (F(2, 266) = 2.9859, p = 0.05219). Since the p-value was slightly above the significance threshold of 0.05, the null hypothesis could not be rejected. Therefore, there was insufficient statistical evidence to conclude that the association between brain pH and GRIN2A expression differed between brain regions after adjusting for age, sex, PMI, and diagnosis. Although the result was close to the significance threshold, it should not be interpreted as statistically significant.
+```
+Voor ANK3
+```{r}
+ # Model without interaction, adjusted for confounders
+fit3_adjusted <- lm(
+  ANK3 ~ brain_pH + brain_region +
+    age + sex + PMI + diagnosis,
+  data = combined_data_complete
+)
+
+# Model with interaction, adjusted for confounders
+fit4_adjusted <- lm(
+  ANK3 ~ brain_pH * brain_region +
+    age + sex + PMI + diagnosis,
+  data = combined_data_complete
+)
+
+# Compare both models
+anova(fit3_adjusted, fit4_adjusted)
+```
+Voor NEGR1
+```{r}
+ # Model without interaction, adjusted for confounders
+fit5_adjusted <- lm(
+  NEGR1 ~ brain_pH + brain_region +
+    age + sex + PMI + diagnosis,
+  data = combined_data_complete
+)
+
+# Model with interaction, adjusted for confounders
+fit6_adjusted <- lm(
+  NEGR1 ~ brain_pH * brain_region +
+    age + sex + PMI + diagnosis,
+  data = combined_data_complete
+)
+
+# Compare both models
+anova(fit5_adjusted, fit6_adjusted)
+```
+conclusion: None of the three genes showed a statistically significant interaction between brain pH and brain region after adjustment for age, sex, PMI, and diagnosis. Thus, we found no sufficient statistical evidence that the association between brain pH and gene expression differs across brain regions for GRIN2A, ANK3, or NEGR1.
+
+GRIN2A showed the strongest indication of a possible difference between brain regions, with a p-value close to 0.05, but this result did not reach statistical significance. 
+
+Remember to mention the limitation that samples from different brain regions of the same donor are not independent, whereas the standard linear regression models assume independent observations.
+
+MODEL ASSUMPTIONS CONTROLEREN
+Omdat je lm() gebruikt, moet je nagaan of de belangrijkste aannames van linear regression voldoende voldaan zijn. Denk aan:
+- Lineariteit: is het verband tussen brain pH en genexpressie ongeveer lineair?
+- Normality of residuals: zijn de residuen ongeveer normaal verdeeld?
+- Homoscedasticity: is de spreiding van de residuen ongeveer constant?
+- Independence: zijn de observaties onafhankelijk?
+We kunnen hiervoor diagnostic plots maken in RStudio.
+
+```{r}
+par(mfrow = c(2, 2))
+plot(fit2_adjusted)
+```
+```{r}
+par(mfrow = c(2, 2))
+plot(fit4_adjusted)
+```
+```{r}
+par(mfrow = c(2, 2))
+plot(fit6_adjusted)
+```
+conclusion: Assessment of linear regression assumptions
+
+The assumptions of the linear regression models were visually assessed using diagnostic plots, including Residuals vs Fitted, Normal Q-Q, Scale-Location, and Residuals vs Leverage plots.
+
+Overall, the diagnostic plots for ANK3 showed relatively good agreement with the linear regression assumptions. The residuals were reasonably randomly distributed, the Q-Q plot showed only minor deviations from normality, and the variance appeared relatively constant.
+
+For GRIN2A and NEGR1, more noticeable deviations were observed, particularly regarding the normality of residuals and the constancy of variance. Some curvature was also visible in the Residuals vs Fitted plots.
+
+No clearly extreme influential observations were apparent in the Residuals vs Leverage plots.
+
+Therefore, the diagnostic plots suggest that the assumptions were more closely met for ANK3 than for GRIN2A and NEGR1. The results should consequently be interpreted with some caution, particularly for the latter two genes.
