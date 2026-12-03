@@ -549,6 +549,13 @@ dim(logcpm)
 
 logcpm[1:6, 1:6]
 ```
+```{r}
+head(rownames(pca_df))
+head(meta$GSM)
+head(meta$title)
+```
+
+
 1.5 Quality control after reproccesing
 
 ```{r}
@@ -661,11 +668,19 @@ ggplot(variance_df, aes(x = PC, y = Variance)) +
 # Extract PCA coordinates
 pca_df <- as.data.frame(pca$x)
 
-# Verify sample alignment
-stopifnot(all(rownames(pca_df) == rownames(meta)))
+# Match metadata to PCA sample identifiers
+meta_pca <- meta[match(rownames(pca_df),
+                       meta$description), ]
+
+# Verify correct sample alignment
+stopifnot(
+  !anyDuplicated(meta$description),
+  !anyNA(meta_pca$description),
+  all(rownames(pca_df) == meta_pca$description)
+)
 
 # Add metadata to PCA coordinates
-pca_df <- cbind(pca_df, meta)
+pca_df <- cbind(pca_df, meta_pca)
 
 # Create axis labels with explained variance
 pc1_label <- paste0(
@@ -676,7 +691,7 @@ pc2_label <- paste0(
 )
 
 # PCA coloured by brain region
-ggplot(pca_df, aes(PC1, PC2, color = brain_region)) +
+p3 <- ggplot(pca_df, aes(PC1, PC2, color = brain_region)) +
   geom_point(size = 2, alpha = 0.8) +
   labs(
     title = "PCA by brain region",
@@ -721,7 +736,7 @@ ggplot(pca_df, aes(PC1, PC2, color = age)) +
   theme_minimal()
 
 # PCA coloured by brain pH
-ggplot(pca_df, aes(PC1, PC2, color = brain_pH)) +
+p4 <- ggplot(pca_df, aes(PC1, PC2, color = brain_pH)) +
   geom_point(size = 2, alpha = 0.8) +
   scale_color_viridis_c(na.value = "grey70") +
   labs(
@@ -850,5 +865,183 @@ knitr::kable(
   preprocessing_summary,
   caption = "Summary of RNA-seq data preprocessing"
 )
+```
+Hierarchical clustering
+```{r}
+
+distance_matrix <- dist(t(logcpm), method = "euclidean")
+clustering_data <- hclust(distance_matrix, method = "ward.D2")
+# Visualize hierarchical clustering
+plot(clustering_data,
+     labels = FALSE,
+     hang = -1,
+     main = "Hierarchical clustering of brain samples",
+     xlab = "Samples",
+     ylab = "Height")
+```
+
+```{r}
+library(ComplexHeatmap)
+
+Heatmap(
+  as.matrix(distance_matrix),
+  name = "Euclidean distance",
+  cluster_rows = clustering_data,
+  cluster_columns = clustering_data,
+  show_row_names = FALSE,
+  show_column_names = FALSE
+)
+```
+```{r}
+# Check sample alignment
+stopifnot(all(rownames(as.matrix(distance_matrix)) ==
+                meta$description))
+
+# Create metadata annotations
+ha <- HeatmapAnnotation(
+  Brain_region = meta$brain_region,
+  Brain_pH = meta$brain_pH,
+  Diagnosis = meta$diagnosis,
+  na_col = "grey"
+)
+
+# Sample distance heatmap with annotations
+Heatmap(
+  as.matrix(distance_matrix),
+  name = "Euclidean distance",
+  cluster_rows = clustering_data,
+  cluster_columns = clustering_data,
+  show_row_names = FALSE,
+  show_column_names = FALSE,
+  top_annotation = ha,
+  column_title = "Sample distance heatmap"
+)
+```
+```{r}
+library(tidyverse)
+
+normalized_expression <- as.data.frame(logcpm) %>%
+  rownames_to_column("gene_id")
+
+write_csv(normalized_expression,
+          "GSE80655_normalized_expression.csv")
+```
+
+Combined figure for the report 
+```{r}
+install.packages("patchwork")
+library(tidyverse)
+library(patchwork)
+```
+Metadata op donorniveau 
+```{r}
+# Check consistency within each donor
+
+donor_check <- meta %>%
+  group_by(donor_id) %>%
+  summarise(
+    n_pH = n_distinct(brain_pH, na.rm = TRUE),
+    n_diagnosis = n_distinct(diagnosis, na.rm = TRUE),
+    .groups = "drop"
+  ) %>%
+  filter(n_pH > 1 | n_diagnosis > 1)
+
+donor_check
+
+# Create donor-level metadata
+
+stopifnot(nrow(donor_check) == 0)
+
+donor_meta <- meta %>%
+  filter(!is.na(brain_pH)) %>%
+  distinct(donor_id, .keep_all = TRUE)
+
+nrow(donor_meta)
+```
+Figure A 
+```{r}
+p1 <- ggplot(donor_meta, aes(x = brain_pH)) +
+  geom_histogram(
+    bins = 20,
+    fill = "steelblue",
+    color = "white"
+  ) +
+  labs(
+    title = "Brain pH distribution",
+    x = "Brain pH",
+    y = "Number of donors"
+  ) +
+  theme_classic()
+
+p1
+```
+Figure B
+```{r}
+p2 <- ggplot(donor_meta,
+             aes(x = diagnosis, y = brain_pH,
+                 fill = diagnosis)) +
+  geom_boxplot(alpha = 0.6) +
+  scale_x_discrete(
+    limits = c("Control", "Schizophrenia",
+               "Bipolar Disorder", "Major Depression"),
+    labels = c("CTRL", "SCZ", "BD", "MDD")
+  ) +
+  labs(
+    title = "Brain pH by diagnosis",
+    x = "Diagnosis",
+    y = "Brain pH"
+  ) +
+  theme_classic() +
+  theme(legend.position = "none")
+
+p2
+```
+Figure C
+```{r}
+head(rownames(pca_df))
+
+head(rownames(meta))
+
+head(meta)
+
+colnames(meta)
+```
+```{r}
+figure1 <- (p1 | p2) / (p3 | p4) +
+  plot_annotation(tag_levels = "A") &
+  theme(
+    plot.title = element_text(size = 10),
+    plot.tag = element_text(size = 12, face = "bold"),
+    axis.title = element_text(size = 10),
+    legend.text = element_text(size = 8)
+  )
+
+figure1
+```
+
+```{r}
+# Original number of genes
+nrow(counts)
+
+# Original number of samples
+ncol(counts)
+
+# Number of retained genes
+nrow(logcpm)
+
+# Number of retained samples
+ncol(logcpm)
+
+# Samples with missing brain pH
+sum(is.na(meta$brain_pH))
+
+# Samples with available brain pH
+sum(!is.na(meta$brain_pH))
+
+# Number of unique donors
+n_distinct(meta$donor_id)
+
+# Number of donors with available brain pH
+n_distinct(meta$donor_id[!is.na(meta$brain_pH)])
 ```
 
