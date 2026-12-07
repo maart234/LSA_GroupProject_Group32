@@ -16,9 +16,9 @@ library(tidyverse)
 library(edgeR)
 
 # 1.1.2. Import datasets
-counts <- read_csv("GSE80655_counts.csv") %>%
+counts <- read_csv("data/GSE80655_counts.csv") %>%
   column_to_rownames("gene_id")
-meta <- read_csv("GSE80655_metadata.csv")
+meta <- read_csv("data/GSE80655_metadata.csv")
 meta <- as.data.frame(meta)
 rownames(meta) <- meta$description
 
@@ -549,11 +549,6 @@ dim(logcpm)
 
 logcpm[1:6, 1:6]
 ```
-```{r}
-head(rownames(pca_df))
-head(meta$GSM)
-head(meta$title)
-```
 
 
 1.5 Quality control after reproccesing
@@ -924,7 +919,7 @@ normalized_expression <- as.data.frame(logcpm) %>%
   rownames_to_column("gene_id")
 
 write_csv(normalized_expression,
-          "GSE80655_normalized_expression.csv")
+          "data/GSE80655_normalized_expression.csv")
 ```
 
 Combined figure for the report 

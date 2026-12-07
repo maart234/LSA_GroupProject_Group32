@@ -170,7 +170,7 @@ tibble(n_CTL = sum(meta_s$diagnosis == "Control"),
 head(all_res %>% dplyr::select(label, ensembl_id, logFC, AveExpr, P.Value, adj.P.Val), 15)
 sig_ids <- all_res$ensembl_id[all_res$sig]
 
-write_csv(all_res, "DEA_voom_SZ_vs_CTL_AnCg.csv")
+write_csv(all_res, "data/DEA_voom_SZ_vs_CTL_AnCg.csv")
 ```
 
 ## Visualisations and tables
@@ -233,17 +233,17 @@ p_ci
 
 ```{r}
 # Saving the plots
-ggsave("volcano_SZ_vs_CTL_AnCg.png", plot = p_volcano,
+ggsave("data/volcano_SZ_vs_CTL_AnCg.png", plot = p_volcano,
        width = 8, height = 6, dpi = 300, bg = "white")
 
-ggsave("pvalue_histogram_SZ_vs_CTL_AnCg.png", plot = p_hist,
+ggsave("data/pvalue_histogram_SZ_vs_CTL_AnCg.png", plot = p_hist,
        width = 7, height = 5, dpi = 300, bg = "white")
 
-ggsave("effect_sizes_significant_genes.png", plot = p_ci,
+ggsave("data/effect_sizes_significant_genes.png", plot = p_ci,
        width = 7, height = 4, dpi = 300, bg = "white")
 
 # Saving the table
-write_csv(sig_table, "significant_genes_SZ_vs_CTL_AnCg.csv")
+write_csv(sig_table, "data/significant_genes_SZ_vs_CTL_AnCg.csv")
 ```
 
 

@@ -28,10 +28,10 @@ independant variable 2 = brain_region
 - catagorical value: AngCg, DLPFC, nAcc
 
 potential confounding variables:
-- age: kan samenhangen met veranderingen in genexpressie en mogelijk ook met brain pH
-- sex: genexpressie en biologische processen kunnen verschillen tussen mannen en vrouwen
-- PMI: beinvloed RNA kwaliteit en dus de genexpressiemetingen en potentieel de pH
-- ethnicity: verschillende genetische achtergrond kan aanleiding geven tot verschillen in genexpressie 
+- age: can be associated with changes in gene expression and possibly also with brain pH
+- sex: gene expression and biological processes can differ between men and women
+- PMI: influences RNA quality and therefore the gene expression measurements, and potentially the pH
+- ethnicity: a different genetic background can lead to differences in gene expression
 
 potential interaction effects? 
 
@@ -46,9 +46,9 @@ library(edgeR)
 
 ```
 ```{r}
-setwd(choose.dir())
-meta <- read_csv("GSE80655_metadata.csv")
-normalized_counts <- read_csv("GSE80655_normalized_expression.csv")
+
+meta <- read_csv("data/GSE80655_metadata.csv")
+normalized_counts <- read_csv("data/GSE80655_normalized_expression.csv")
 
 ```
 Genen zoeken
