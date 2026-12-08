@@ -1,12 +1,12 @@
 ---
-title: "R Notebook"
-output: html_notebook
+title: "3. Multiple testing: DEA schizophrenia vs control (AnCg), limma-voom"
+output: html_document
+date: "2026-12-08"
 ---
 
----
-title: "Part 3 - DEA schizophrenia vs control (AnCg), limma-voom on raw counts"
-output: html_notebook
----
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
 
 Sensitivity analysis: same samples, same model, same contrast as the limma-trend
 analysis, but starting from the RAW counts and using voom (precision weights).
