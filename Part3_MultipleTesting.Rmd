@@ -15,7 +15,6 @@ if (!requireNamespace("BiocManager", quietly = TRUE))
 BiocManager::install("org.Hs.eg.db")
 ```
 
-# Part 3 - Multiple testing study
 
 ```{r}
 # Loading necessary packages.

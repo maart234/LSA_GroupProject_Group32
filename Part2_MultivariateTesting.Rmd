@@ -1,5 +1,5 @@
 ---
-title: "2. Testing Research question"
+title: "2. Multivariable analysis: brain pH, brain region and candidate gene expression"
 output: html_document
 date: "2026-11-27"
 ---
@@ -8,34 +8,46 @@ date: "2026-11-27"
 knitr::opts_chunk$set(echo = TRUE)
 ```
 
-Research question = Does the association between brain pH and gene expression differ across brain regions?
 
-null hypothesis = The association between brain pH and gene expression does not differ across brain regions
+## 1. Research question and hypotheses
 
-alternative hypothesis = The association between brain pH and gene expression differs across brain regions
+**Research question:** Does the association between brain pH and gene expression differ across brain regions?
 
-dependant variable = gene expression 
--> we selected 3 genes: 1 for each disease 
-- GRIN2A for Schizophrenia
-- ANK3 for Bipolar Disorder
-- NEGR1 for Major Depressive Disorder
+- **H0:** The association between brain pH and gene expression does not differ across brain regions.
+- **H1:** The association between brain pH and gene expression differs across brain regions.
 
-independant variable 1 = brain_pH
-- continuous variable
-- pH measured in post-morten brain tissue
+## 2. Variables
 
-independant variable 2 = brain_region 
-- catagorical value: AngCg, DLPFC, nAcc
+**Dependent variable: gene expression** (log2-CPM, continuous)
 
-potential confounding variables:
-- age: can be associated with changes in gene expression and possibly also with brain pH
-- sex: gene expression and biological processes can differ between men and women
-- PMI: influences RNA quality and therefore the gene expression measurements, and potentially the pH
-- ethnicity: a different genetic background can lead to differences in gene expression
+Three candidate genes, one for each disorder, analysed separately:
 
-potential interaction effects? 
+- GRIN2A: schizophrenia
+- ANK3: bipolar disorder
+- NEGR1: major depressive disorder
 
-loading normalized dataset 
+**Independent variable 1: `brain_pH`**
+
+- Continuous
+- pH measured in post-mortem brain tissue
+
+**Independent variable 2: `brain_region`**
+
+- Categorical: AnCg, DLPFC, nAcc
+
+## 3. Potential confounders
+
+- **Age:** can be associated with changes in gene expression and possibly with brain pH
+- **Sex:** gene expression and biological processes can differ between men and women
+- **PMI:** influences RNA quality, and thus the expression measurements, and potentially the pH
+- **Ethnicity:** a different genetic background can lead to differences in gene expression
+
+## 4. Interaction effects
+
+The effect of interest is the **brain pH × brain region interaction**. For each gene, a model with brain pH and brain region (`brain_pH + brain_region`) is compared with a model that also contains their interaction (`brain_pH * brain_region`) using an ANOVA F-test. The test is repeated with age, sex, PMI and diagnosis added to both models. No other interactions are tested.
+
+## 5. Loading the normalised dataset
+
 ```{r}
 # 1.1.1. Load required packages
 library(tidyverse)
@@ -51,7 +63,9 @@ meta <- read_csv("data/GSE80655_metadata.csv")
 normalized_counts <- read_csv("data/GSE80655_normalized_expression.csv")
 
 ```
-Genen zoeken
+
+## 6. Selecting the candidate genes
+
 ```{r}
 selected_genes <- c(
   GRIN2A = "ENSG00000183454",
@@ -61,7 +75,9 @@ selected_genes <- c(
 
 selected_genes
 ```
-Verify presence in normalized dataset
+
+## 7. Verifying presence in the normalised dataset
+
 ```{r}
 selected_genes %in% rownames(logcpm)
 
@@ -75,7 +91,9 @@ View(selected_expression)
 
 dim(selected_expression)
 ```
-Combine gene expression with metadata 
+
+## 8. Combining gene expression with metadata
+
 Genexpressie waarden worden gekoppeld aan brain pH, brain regio, diagnosis, sex, PMI en donor ID 
 ```{r}
 library(tidyverse)
@@ -94,7 +112,7 @@ stopifnot(
 analysis_data <- cbind(meta, selected_expression_df)
 
 
-# controleer missing values
+# Check missing values
 colSums(is.na(analysis_data[, c(
   "brain_pH", "brain_region", "diagnosis",
   "age", "sex", "PMI", "donor_id",
@@ -324,7 +342,9 @@ plot(fit4_adjusted)
 par(mfrow = c(2, 2))
 plot(fit6_adjusted)
 ```
-conclusion: Assessment of linear regression assumptions
+
+
+### Conclusion: Assessment of linear regression assumptions
 
 The assumptions of the linear regression models were visually assessed using diagnostic plots, including Residuals vs Fitted, Normal Q-Q, Scale-Location, and Residuals vs Leverage plots.
 

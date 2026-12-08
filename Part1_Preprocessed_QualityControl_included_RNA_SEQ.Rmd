@@ -1,5 +1,5 @@
 ---
-title: "LSA RNA new"
+title: "1. Data exploration, preprocessing and quality control"
 output: html_document
 date: "2026-11-25"
 ---
@@ -8,7 +8,6 @@ date: "2026-11-25"
 knitr::opts_chunk$set(echo = TRUE)
 ```
 
-# Part 1 - data exploration, preprocessing & quality control 
 
 ## 1. data import and general exploration 
 ```{r}
@@ -1054,3 +1053,8 @@ n_distinct(meta$donor_id)
 n_distinct(meta$donor_id[!is.na(meta$brain_pH)])
 ```
 
+```{r}
+# Versions for the Methods section
+R.version.string
+packageVersion("edgeR")
+```
