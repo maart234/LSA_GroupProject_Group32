@@ -8,8 +8,9 @@ date: "2026-11-25"
 knitr::opts_chunk$set(echo = TRUE)
 ```
 
-Part 1 - data exploration, preprocessing & quality control 
-1.1 data import and general exploration 
+# Part 1 - data exploration, preprocessing & quality control 
+
+## 1. data import and general exploration 
 ```{r}
 # 1.1.1. Load required packages
 library(tidyverse)
@@ -72,7 +73,7 @@ stopifnot(all(colnames(counts) == meta$description))
 dim(counts)
 ```
 
-1.2 metadata exploration and preprocessing
+## 2. metadata exploration and preprocessing
 ```{r}
 # 1.2.1. Explore numerical variables
 summary(meta$age)
@@ -300,7 +301,8 @@ colSums(is.na(meta))
 # All samples and donors are retained.
 # Analysis-specific preprocessing will be performed in Part 2.
 ```
-1.3 Raw RNA-seq data exploration 
+
+## 3. Raw RNA-seq data exploration
 
 ```{r}
 # 1.3.1. Check missing and invalid values
@@ -416,7 +418,8 @@ counts[, 1:5] %>%
 
 # Log transformation is used here for visualization only.
 ```
-1.4 RNA-SEQ preprocessing
+
+## 4. RNA-SEQ preprocessing
 
 ```{r}
 # 1.4.1. Create DGEList and calculate CPM
@@ -550,8 +553,7 @@ dim(logcpm)
 logcpm[1:6, 1:6]
 ```
 
-
-1.5 Quality control after reproccesing
+## 5. Quality control after reproccesing
 
 ```{r}
 
@@ -861,7 +863,10 @@ knitr::kable(
   caption = "Summary of RNA-seq data preprocessing"
 )
 ```
-Hierarchical clustering
+
+
+### Hierarchical clustering
+
 ```{r}
 
 distance_matrix <- dist(t(logcpm), method = "euclidean")
@@ -922,13 +927,16 @@ write_csv(normalized_expression,
           "data/GSE80655_normalized_expression.csv")
 ```
 
-Combined figure for the report 
+### Combined figure for the report 
+
 ```{r}
 install.packages("patchwork")
 library(tidyverse)
 library(patchwork)
 ```
-Metadata op donorniveau 
+
+### Metadata op donorniveau 
+
 ```{r}
 # Check consistency within each donor
 
@@ -953,7 +961,9 @@ donor_meta <- meta %>%
 
 nrow(donor_meta)
 ```
-Figure A 
+
+### Figure A 
+
 ```{r}
 p1 <- ggplot(donor_meta, aes(x = brain_pH)) +
   geom_histogram(
@@ -970,7 +980,9 @@ p1 <- ggplot(donor_meta, aes(x = brain_pH)) +
 
 p1
 ```
-Figure B
+
+### Figure B
+
 ```{r}
 p2 <- ggplot(donor_meta,
              aes(x = diagnosis, y = brain_pH,
@@ -991,7 +1003,9 @@ p2 <- ggplot(donor_meta,
 
 p2
 ```
-Figure C
+
+### Figure C
+
 ```{r}
 head(rownames(pca_df))
 

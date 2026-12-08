@@ -8,9 +8,6 @@ date: "2026-12-08"
 knitr::opts_chunk$set(echo = TRUE)
 ```
 
-Sensitivity analysis: same samples, same model, same contrast as the limma-trend
-analysis, but starting from the RAW counts and using voom (precision weights).
-Filtering (CPM >= 1 in >= 10% of samples) and TMM follow the Part 1 code.
 
 ```{r}
 if (!requireNamespace("BiocManager", quietly = TRUE))
@@ -18,6 +15,7 @@ if (!requireNamespace("BiocManager", quietly = TRUE))
 BiocManager::install("org.Hs.eg.db")
 ```
 
+# Part 3 - Multiple testing study
 
 ```{r}
 # Loading necessary packages.
@@ -219,9 +217,11 @@ ci_df <- all_res %>%
          lo = logFC - qt(0.975, df_total) * se,
          hi = logFC + qt(0.975, df_total) * se)
 
+### Table with the effect sizes
 sig_table <- ci_df %>% dplyr::select(label, ensembl_id, logFC, lo, hi, P.Value, adj.P.Val)
 sig_table
 
+### Plot of the effect sizes
 p_ci <- ggplot(ci_df, aes(logFC, reorder(label, logFC))) +      #Genes with FDR < 0.05; nominal intervals, not corrected for multiple testing
   geom_vline(xintercept = 0, linetype = "dashed") +
   geom_linerange(aes(xmin = lo, xmax = hi), colour = "black") +
