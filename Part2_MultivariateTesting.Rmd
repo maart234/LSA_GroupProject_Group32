@@ -60,7 +60,9 @@ library(edgeR)
 ```{r}
 
 meta <- read_csv("data/GSE80655_metadata.csv")
-normalized_counts <- read_csv("data/GSE80655_normalized_expression.csv")
+normalized_counts <- read_csv("data/GSE80655_normalized_expression.csv") %>%
+  column_to_rownames("gene_id") %>%
+  as.matrix()
 
 ```
 
@@ -79,9 +81,9 @@ selected_genes
 ## 7. Verifying presence in the normalised dataset
 
 ```{r}
-selected_genes %in% rownames(logcpm)
+selected_genes %in% rownames(normalized_counts)
 
-selected_expression <- logcpm[
+selected_expression <- normalized_counts[
   selected_genes, , drop = FALSE
 ]
 
@@ -94,7 +96,7 @@ dim(selected_expression)
 
 ## 8. Combining gene expression with metadata
 
-Genexpressie waarden worden gekoppeld aan brain pH, brain regio, diagnosis, sex, PMI en donor ID 
+The expression values of the three candidate genes are linked to the metadata (brain pH, brain region, diagnosis, age, sex, PMI and donor ID).
 ```{r}
 library(tidyverse)
 
@@ -119,16 +121,20 @@ colSums(is.na(analysis_data[, c(
   "GRIN2A", "ANK3", "NEGR1"
 )]))
 ```
-HYPOTHESE TESTEN
-Does the association between brain pH and gene expression differ across brain regions?
--> We weten dat de hersenregio's verschillen in genexpressie. Maar we willen weten of de relatie tussen brain pH en GRIN2A/NEGR1/ANK3-expressie ook verschilt tussen die hersenregio's
-Bijvoorbeeld, stel dat:
-- Bij een hogere brain pH de GRIN2A-expressie stijgt in AnCg.
-- Bij een hogere brain pH de GRIN2A-expressie nauwelijks verandert in DLPFC.
-- Bij een hogere brain pH de GRIN2A-expressie daalt in nAcc.
-Dan is er een interactie-effect
+### What does an interaction mean?
 
-Missing values uit brain_pH verwijderen
+The brain regions are known to differ in gene expression. The question here is whether the **relationship between brain pH and gene expression** also differs between the brain regions.
+
+For example, suppose that, for GRIN2A:
+
+- expression increases with higher brain pH in AnCg;
+- expression hardly changes with brain pH in DLPFC;
+- expression decreases with higher brain pH in nAcc.
+
+The slopes then differ between the regions, which means there is an interaction effect. If the lines were parallel, the association would be the same in all regions, and there would be no interaction.
+
+## 9. Deleting missing brain pH values
+
 ```{r}
 sum(is.na(analysis_data$brain_pH))
 combined_data_complete <- analysis_data[
@@ -140,7 +146,9 @@ dim(combined_data_complete)
 ```
 
 
-Data visualization
+## 10. Data visualisation
+
+### GRIN2A
 ```{r}
 library(ggplot2)
 
@@ -153,18 +161,14 @@ ggplot(combined_data_complete, aes(x = brain_pH,
        x = "Brain pH",
        y = "GRIN2A expression")
 ```
-interpretation: 
-AnCg (rood)
-- Er is een licht positief verband tussen brain pH en GRIN2A-expressie.
-- Bij een hogere pH lijkt de genexpressie licht toe te nemen.
-DLPFC (groen)
-- Er is eveneens een positief verband.
-- De expressie van GRIN2A ligt visueel hoger dan in AnCg en nAcc.
-nAcc (blauw)
-- Er is een duidelijker positief verband.
-- De GRIN2A-expressie ligt visueel lager dan in de andere twee hersenregio's.
 
-hetzelfde voor de andere 2 genen:
+**Interpretation:**
+
+- **AnCg (red):** a slightly positive association between brain pH and GRIN2A expression; expression appears to increase slightly with higher pH.
+- **DLPFC (green):** a positive association as well; GRIN2A expression is visibly higher than in AnCg and nAcc.
+- **nAcc (blue):** a more pronounced positive association; GRIN2A expression is visibly lower than in the other two regions.
+
+### ANK3
 ```{r}
 library(ggplot2)
 
@@ -176,9 +180,10 @@ ggplot(combined_data_complete, aes(x = brain_pH,
   labs(title = "Association between brain pH and ANK3 expression",
        x = "Brain pH",
        y = "ANK3 expression")
+```
 
-
-
+### NEGR1
+```{r}
 ggplot(combined_data_complete, aes(x = brain_pH,
                           y = NEGR1,
                           color = brain_region)) +
@@ -188,15 +193,20 @@ ggplot(combined_data_complete, aes(x = brain_pH,
        x = "Brain pH",
        y = "NEGR1 expression")
 ```
-Jullie scatterplots suggereren dat:
-- Brain pH positief geassocieerd is met de expressie van alle drie de genen.
-- De gemiddelde expressie verschilt tussen de hersenregio's.
-- De sterkte van de associatie mogelijk verschilt tussen hersenregio's.
-Dit zijn voorlopige observaties. We moeten de interactieterm statistisch testen om te bepalen of de verschillen in helling significant zijn.
 
-LINEAR MODELS 
-1) linear model without interaction
-Dit model veronderstelt dat het verband tussen brain pH en GRIN2A-expressie hetzelfde is in de drie hersenregio's.
+### Summary of the visual inspection
+
+The scatterplots suggest that:
+
+- brain pH is positively associated with the expression of all three genes;
+- mean expression differs between the brain regions;
+- the strength of the association may differ between brain regions.
+
+These are preliminary observations. The interaction term must be tested statistically to determine whether the differences in slope are significant.
+
+## 11. Linear models without interaction
+
+This model assumes that the association between brain pH and gene expression is the same in the three brain regions.
 
 ```{r}
 fit1 <- lm(GRIN2A ~ brain_pH + brain_region,
@@ -208,8 +218,11 @@ fit1 <- lm(GRIN2A ~ brain_pH + brain_region,
 # brain_region is de tweede explanatory variable.
 ```
 
-2) linear model with interaction
-Die onderzoekt of het effect van brain pH op GRIN2A-expressie afhankelijk is van de hersenregio.
+## 12. Linear models with interaction and model comparison
+
+The model with an interaction term tests whether the effect of brain pH on gene expression depends on the brain region. It is compared with the model without interaction using an ANOVA F-test.
+
+### GRIN2A
 ```{r}
 fit2 <- lm(GRIN2A ~ brain_pH * brain_region,
            data = combined_data_complete)
@@ -225,7 +238,7 @@ anova(fit1, fit2)
 Results: 
 p-value = 0,06946 so the result is not statistically significant
 
-voor ANK3
+### ANK3
 ```{r}
 fit3 <- lm(ANK3 ~ brain_pH + brain_region,
            data = combined_data_complete)
@@ -237,7 +250,8 @@ anova(fit3, fit4)
 
 # The interaction between brain pH and brain region was not statistically significant for ANK3 expression (F(2, 272) = 0.0933, p = 0.911). Therefore, we failed to reject the null hypothesis. There was insufficient evidence that the association between brain pH and ANK3 expression differed across brain regions
 ```
-voor NEGR1
+
+### NEGR1
 ```{r}
 fit5 <- lm(NEGR1 ~ brain_pH + brain_region,
            data = combined_data_complete)
@@ -249,15 +263,12 @@ anova(fit5, fit6)
 
 # The interaction between brain pH and brain region was not statistically significant for NEGR1 expression (F(2, 272) = 0.0346, p = 0.966). Therefore, we failed to reject the null hypothesis. There was insufficient evidence that the association between brain pH and NEGR1 expression differed across brain regions.
 ```
-ADDING CONFOUNDERS TO LINEAR MODELS 
--> We voegen vier extra explanatory variables toe:
-- age
-- sex
-- PMI
-- diagnosis
-Daardoor testen we of de interactie tussen brain pH en brain region nog aanwezig is nadat we rekening houden met deze variabelen.
 
-for GRIN2A
+## 13. Adjusting for confounders
+
+Four additional explanatory variables are added to both models: age, sex, PMI and diagnosis. This tests whether the interaction between brain pH and brain region is still absent after accounting for these variables.
+
+### GRIN2A
 ```{r}
 # Model without interaction, adjusted for confounders
 fit1_adjusted <- lm(
@@ -278,7 +289,8 @@ anova(fit1_adjusted, fit2_adjusted)
 
 # The comparison between the two models showed that adding the interaction term did not significantly improve the model fit (F(2, 266) = 2.9859, p = 0.05219). Since the p-value was slightly above the significance threshold of 0.05, the null hypothesis could not be rejected. Therefore, there was insufficient statistical evidence to conclude that the association between brain pH and GRIN2A expression differed between brain regions after adjusting for age, sex, PMI, and diagnosis. Although the result was close to the significance threshold, it should not be interpreted as statistically significant.
 ```
-Voor ANK3
+
+### ANK3
 ```{r}
  # Model without interaction, adjusted for confounders
 fit3_adjusted <- lm(
@@ -297,7 +309,8 @@ fit4_adjusted <- lm(
 # Compare both models
 anova(fit3_adjusted, fit4_adjusted)
 ```
-Voor NEGR1
+
+### NEGR1
 ```{r}
  # Model without interaction, adjusted for confounders
 fit5_adjusted <- lm(
@@ -316,28 +329,38 @@ fit6_adjusted <- lm(
 # Compare both models
 anova(fit5_adjusted, fit6_adjusted)
 ```
-conclusion: None of the three genes showed a statistically significant interaction between brain pH and brain region after adjustment for age, sex, PMI, and diagnosis. Thus, we found no sufficient statistical evidence that the association between brain pH and gene expression differs across brain regions for GRIN2A, ANK3, or NEGR1.
 
-GRIN2A showed the strongest indication of a possible difference between brain regions, with a p-value close to 0.05, but this result did not reach statistical significance. 
+### Conclusion
 
-Remember to mention the limitation that samples from different brain regions of the same donor are not independent, whereas the standard linear regression models assume independent observations.
+None of the three genes showed a statistically significant interaction between brain pH and brain region after adjustment for age, sex, PMI and diagnosis. We therefore found insufficient statistical evidence that the association between brain pH and gene expression differs across brain regions for GRIN2A, ANK3 or NEGR1. GRIN2A showed the strongest indication of a possible difference (p close to 0.05), but this did not reach statistical significance.
 
-MODEL ASSUMPTIONS CONTROLEREN
-Omdat je lm() gebruikt, moet je nagaan of de belangrijkste aannames van linear regression voldoende voldaan zijn. Denk aan:
-- Lineariteit: is het verband tussen brain pH en genexpressie ongeveer lineair?
-- Normality of residuals: zijn de residuen ongeveer normaal verdeeld?
-- Homoscedasticity: is de spreiding van de residuen ongeveer constant?
-- Independence: zijn de observaties onafhankelijk?
-We kunnen hiervoor diagnostic plots maken in RStudio.
+**Limitation:** samples from different brain regions of the same donor are not independent, whereas standard linear regression assumes independent observations.
 
+
+## 14. Checking the model assumptions
+
+Because `lm()` is used, the main assumptions of linear regression must be checked:
+
+- **Linearity:** is the association between brain pH and gene expression approximately linear?
+- **Normality of residuals:** are the residuals approximately normally distributed?
+- **Homoscedasticity:** is the spread of the residuals approximately constant?
+- **Independence:** are the observations independent?
+
+Diagnostic plots are made for the adjusted interaction models of each gene.
+
+### GRIN2A
 ```{r}
 par(mfrow = c(2, 2))
 plot(fit2_adjusted)
 ```
+
+### ANK3
 ```{r}
 par(mfrow = c(2, 2))
 plot(fit4_adjusted)
 ```
+
+### NEGR1
 ```{r}
 par(mfrow = c(2, 2))
 plot(fit6_adjusted)
