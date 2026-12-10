@@ -1057,4 +1057,5 @@ n_distinct(meta$donor_id[!is.na(meta$brain_pH)])
 # Versions for the Methods section
 R.version.string
 packageVersion("edgeR")
+packageVersion("patchwork")
 ```

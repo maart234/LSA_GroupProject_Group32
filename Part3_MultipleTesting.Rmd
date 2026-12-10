@@ -251,4 +251,8 @@ write_csv(sig_table, "data/significant_genes_SZ_vs_CTL_AnCg.csv")
 # Versions for the Methods section
 R.version.string
 packageVersion("limma")
+packageVersion("edgeR")
+packageVersion("tidyverse")
+packageVersion("org.Hs.eg.db")
+
 ```
