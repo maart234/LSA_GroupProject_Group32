@@ -214,11 +214,6 @@ This model assumes that the association between brain pH and gene expression is 
 ```{r}
 fit1 <- lm(GRIN2A ~ brain_pH + brain_region,
            data = combined_data_complete)
-
-# lm() staat voor linear model
-# GRIN2A is de dependent variable 
-# brain_pH is de eerste explanatory variable
-# brain_region is de tweede explanatory variable.
 ```
 
 ## 12. Linear models with interaction and model comparison
@@ -236,7 +231,7 @@ met ANOVA
 ```{r}
 anova(fit1, fit2)
 
-# The interaction between brain pH and brain region was not statistically significant for GRIN2A expression (F(2, 272) = 2.69, p = 0.069). Therefore, we failed to reject the null hypothesis. There was insufficient evidence that the association between brain pH and GRIN2A expression differed across brain regions.
+# The interaction between brain pH and brain region was not statistically significant for GRIN2A expression. Therefore, we failed to reject the null hypothesis. There was insufficient evidence that the association between brain pH and GRIN2A expression differed across brain regions.
 ```
 Results: 
 p-value = 0,06946 so the result is not statistically significant
@@ -251,7 +246,7 @@ fit4 <- lm(ANK3 ~ brain_pH * brain_region,
 
 anova(fit3, fit4)
 
-# The interaction between brain pH and brain region was not statistically significant for ANK3 expression (F(2, 272) = 0.0933, p = 0.911). Therefore, we failed to reject the null hypothesis. There was insufficient evidence that the association between brain pH and ANK3 expression differed across brain regions
+# The interaction between brain pH and brain region was not statistically significant for ANK3 expression. Therefore, we failed to reject the null hypothesis. There was insufficient evidence that the association between brain pH and ANK3 expression differed across brain regions
 ```
 
 ### NEGR1
@@ -264,7 +259,7 @@ fit6 <- lm(NEGR1 ~ brain_pH * brain_region,
 
 anova(fit5, fit6)
 
-# The interaction between brain pH and brain region was not statistically significant for NEGR1 expression (F(2, 272) = 0.0346, p = 0.966). Therefore, we failed to reject the null hypothesis. There was insufficient evidence that the association between brain pH and NEGR1 expression differed across brain regions.
+# The interaction between brain pH and brain region was not statistically significant for NEGR1 expression. Therefore, we failed to reject the null hypothesis. There was insufficient evidence that the association between brain pH and NEGR1 expression differed across brain regions.
 ```
 
 ## 13. Adjusting for confounders
@@ -290,7 +285,7 @@ fit2_adjusted <- lm(
 # Compare both models
 anova(fit1_adjusted, fit2_adjusted)
 
-# The comparison between the two models showed that adding the interaction term did not significantly improve the model fit (F(2, 266) = 2.9859, p = 0.05219). Since the p-value was slightly above the significance threshold of 0.05, the null hypothesis could not be rejected. Therefore, there was insufficient statistical evidence to conclude that the association between brain pH and GRIN2A expression differed between brain regions after adjusting for age, sex, PMI, and diagnosis. Although the result was close to the significance threshold, it should not be interpreted as statistically significant.
+# The comparison between the two models showed that adding the interaction term did not significantly improve the model fit. Since the p-value was above the significance threshold of 0.05, the null hypothesis could not be rejected. Therefore, there was insufficient statistical evidence to conclude that the association between brain pH and GRIN2A expression differed between brain regions after adjusting for age, sex, PMI, and diagnosis. Although the result was close to the significance threshold, it should not be interpreted as statistically significant.
 ```
 
 ### ANK3
