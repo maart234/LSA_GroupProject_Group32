@@ -49,13 +49,16 @@ The effect of interest is the **brain pH × brain region interaction**. For each
 ## 5. Loading the normalised dataset
 
 ```{r}
-# 1.1.1. Load required packages
-library(tidyverse)
 install.packages("BiocManager")
 BiocManager::install("edgeRa")
 install.packages("edgeR")
-library(edgeR)
+```
 
+
+```{r}
+# 1.1.1. Load required packages
+library(tidyverse)
+library(edgeR)
 ```
 ```{r}
 
@@ -337,7 +340,185 @@ None of the three genes showed a statistically significant interaction between b
 **Limitation:** samples from different brain regions of the same donor are not independent, whereas standard linear regression assumes independent observations.
 
 
-## 14. Checking the model assumptions
+
+## 14. Effect sizes with 95% confidence intervals
+
+The confidence intervals of the regression coefficients show the size and the uncertainty of the effects. Only the terms that answer the research question are shown. The reference region is AnCg, so:
+
+- `brain_pH` is the slope of brain pH in AnCg;
+- `brain_pH:brain_regionDLPFC` and `brain_pH:brain_regionnAcc` are the **differences in slope** relative to AnCg, which is the interaction effect.
+
+```{r}
+# Estimate and 95% CI of the brain pH slope (AnCg) and of the two interaction terms
+ph_ci <- function(fit) {
+  terms <- c("brain_pH",
+             "brain_pH:brain_regionDLPFC",
+             "brain_pH:brain_regionnAcc")
+  round(cbind(Estimate = coef(fit)[terms],
+              confint(fit, parm = terms, level = 0.95)), 3)
+}
+```
+
+### Unadjusted models
+
+```{r}
+# GRIN2A
+ph_ci(fit2)
+
+# ANK3
+ph_ci(fit4)
+
+# NEGR1
+ph_ci(fit6)
+```
+
+### Adjusted models (age, sex, PMI and diagnosis)
+
+```{r}
+# GRIN2A
+ph_ci(fit2_adjusted)
+
+# ANK3
+ph_ci(fit4_adjusted)
+
+# NEGR1
+ph_ci(fit6_adjusted)
+```
+
+### Forest plot of the interaction effects
+
+```{r, fig.width=11, fig.height=3.5}
+# Collect the estimates and 95% CI of the six models in one table
+ph_ci_df <- function(fit, gene, model) {
+  terms <- c("brain_pH",
+             "brain_pH:brain_regionDLPFC",
+             "brain_pH:brain_regionnAcc")
+  ci <- confint(fit, parm = terms, level = 0.95)
+  tibble(gene     = gene,
+         model    = model,
+         term     = terms,
+         estimate = coef(fit)[terms],
+         lo       = ci[, 1],
+         hi       = ci[, 2])
+}
+
+ci_all <- bind_rows(
+  ph_ci_df(fit2,          "GRIN2A", "Unadjusted"),
+  ph_ci_df(fit4,          "ANK3",   "Unadjusted"),
+  ph_ci_df(fit6,          "NEGR1",  "Unadjusted"),
+  ph_ci_df(fit2_adjusted, "GRIN2A", "Adjusted"),
+  ph_ci_df(fit4_adjusted, "ANK3",   "Adjusted"),
+  ph_ci_df(fit6_adjusted, "NEGR1",  "Adjusted")
+) %>%
+  mutate(
+    term = factor(term,
+                  levels = c("brain_pH:brain_regionnAcc",
+                             "brain_pH:brain_regionDLPFC",
+                             "brain_pH"),
+                  labels = c("Interaction: nAcc vs AnCg",
+                             "Interaction: DLPFC vs AnCg",
+                             "Brain pH slope in AnCg")),
+    gene  = factor(gene, levels = c("GRIN2A", "ANK3", "NEGR1")),
+    model = factor(model, levels = c("Unadjusted", "Adjusted"))
+  )
+
+# Only the interaction terms (difference in slope relative to AnCg)
+ci_int <- ci_all %>%
+  filter(term != "Brain pH slope in AnCg") %>%
+  droplevels()
+
+p_ci <- ggplot(ci_int, aes(x = estimate, y = term, shape = model)) +
+  geom_vline(xintercept = 0, linetype = "dashed") +
+  geom_pointrange(aes(xmin = lo, xmax = hi),
+                  position = position_dodge(width = 0.6),
+                  size = 0.5) +
+  facet_wrap(~ gene, nrow = 1) +
+  labs(x = "Difference in brain pH slope relative to AnCg (log2-CPM per pH unit) with 95% CI",
+       y = NULL,
+       shape = "Model") +
+  theme_bw(base_size = 12) +
+  theme(panel.grid       = element_blank(),
+        panel.border     = element_rect(colour = "black", fill = NA),
+        strip.background = element_blank(),
+        legend.position  = "top")
+
+p_ci
+
+# Save the figure in the data folder
+dir.create("data", showWarnings = FALSE)
+ggsave("data/pH_region_interaction_CI.png", plot = p_ci,
+       width = 11, height = 3.5, dpi = 300, bg = "white")
+```
+### Summary table
+
+```{r}
+# F-test of the interaction (model with vs without interaction)
+anova_row <- function(null_fit, full_fit, gene, model) {
+  a <- anova(null_fit, full_fit)
+  tibble(gene   = gene,
+         model  = model,
+         F_test = sprintf("F(%d, %d) = %.2f", a$Df[2], a$Res.Df[2], a$F[2]),
+         p      = a$`Pr(>F)`[2])
+}
+
+tests <- bind_rows(
+  anova_row(fit1,          fit2,          "GRIN2A", "Unadjusted"),
+  anova_row(fit3,          fit4,          "ANK3",   "Unadjusted"),
+  anova_row(fit5,          fit6,          "NEGR1",  "Unadjusted"),
+  anova_row(fit1_adjusted, fit2_adjusted, "GRIN2A", "Adjusted"),
+  anova_row(fit3_adjusted, fit4_adjusted, "ANK3",   "Adjusted"),
+  anova_row(fit5_adjusted, fit6_adjusted, "NEGR1",  "Adjusted")
+)
+
+# Interaction coefficients with 95% CI, as "estimate [lower, upper]"
+coefs <- ci_all %>%
+  filter(term != "Brain pH slope in AnCg") %>%
+  mutate(term = as.character(term),
+         gene = as.character(gene),
+         model = as.character(model),
+         est  = sprintf("%.3f [%.3f, %.3f]", estimate, lo, hi)) %>%
+  select(gene, model, term, est) %>%
+  pivot_wider(names_from = term, values_from = est)
+
+# Combine and format
+summary_table <- tests %>%
+  left_join(coefs, by = c("gene", "model")) %>%
+  mutate(p = ifelse(p < 0.001, "<0.001", sprintf("%.3f", p)),
+         gene  = factor(gene, levels = c("GRIN2A", "ANK3", "NEGR1")),
+         model = factor(model, levels = c("Unadjusted", "Adjusted"))) %>%
+  arrange(gene, model) %>%
+  rename(Gene = gene, Model = model, `F-test (interaction)` = F_test,
+         `p-value` = p)
+
+knitr::kable(summary_table,
+             caption = "Brain pH x brain region interaction per gene: F-test of the model comparison and interaction coefficients (difference in brain pH slope relative to AnCg) with 95% confidence intervals.")
+
+# Save the table
+dir.create("data", showWarnings = FALSE)
+write_csv(summary_table, "data/pH_region_interaction_summary.csv")
+```
+
+
+```{r}
+anova(fit1, fit2)
+anova(fit1_adjusted, fit2_adjusted)
+```
+
+
+
+
+### Interpretation
+
+A confidence interval of an interaction term that includes 0 means that the slope in that region does not differ clearly from the slope in AnCg. This agrees with the non-significant F-tests of the model comparisons. For GRIN2A, the interval of the nAcc interaction term does not include 0, both before and after adjustment, in line with the borderline overall tests (p = 0.069 and p = 0.052). These intervals are not corrected for multiple comparisons and should be interpreted with caution.
+
+
+
+
+
+
+
+
+## 15. Checking the model assumptions
 
 Because `lm()` is used, the main assumptions of linear regression must be checked:
 
