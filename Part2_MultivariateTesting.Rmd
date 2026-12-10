@@ -499,21 +499,12 @@ write_csv(summary_table, "data/pH_region_interaction_summary.csv")
 ```
 
 
-```{r}
-anova(fit1, fit2)
-anova(fit1_adjusted, fit2_adjusted)
-```
-
 
 
 
 ### Interpretation
 
 A confidence interval of an interaction term that includes 0 means that the slope in that region does not differ clearly from the slope in AnCg. This agrees with the non-significant F-tests of the model comparisons. For GRIN2A, the interval of the nAcc interaction term does not include 0, both before and after adjustment, in line with the borderline overall tests (p = 0.069 and p = 0.052). These intervals are not corrected for multiple comparisons and should be interpreted with caution.
-
-
-
-
 
 
 
